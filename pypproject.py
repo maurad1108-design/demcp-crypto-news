@@ -1,5 +1,0 @@
-[project]
-name = "crypto-news-mcp"
-version = "0.1.0"
-requires-python = ">=3.10"
-dependencies = ["mcp[cli]>=1.0,<2", "httpx>=0.27"]
