@@ -10,7 +10,7 @@ from mcp.server.fastmcp import FastMCP
 mcp = FastMCP("crypto-news", host="0.0.0.0", port=8080)
 
 FEEDS = {
-    "coindesk": "https://www.coindesk.com/arc/outboundfeeds/rss/",
+    "coindesk": "https://news.google.com/rss/search?q=site:coindesk.com+when:3d&hl=en-US&gl=US&ceid=US:en",
     "cointelegraph": "https://cointelegraph.com/rss",
     "theblock": "https://www.theblock.co/rss.xml",
     "decrypt": "https://decrypt.co/feed",
