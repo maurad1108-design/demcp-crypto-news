@@ -69,24 +69,67 @@ def cle_date(x: dict[str, Any]) -> float:
 @mcp.tool()
 async def get_news(source: str = "", limit: int = 10) -> str:
     """Derniers articles crypto d'une source. source parmi coindesk, cointelegraph, theblock, decrypt, journalducoin ; vide = toutes les sources confondues. limit = nombre d'articles."""
+    if source and source not in FEEDS:
+        return json.dumps({"error": f"source inconnue, choisir parmi {list(FEEDS)}"})
     keys = [source] if source in FEEDS else list(FEEDS)
     rows: list[dict[str, Any]] = []
     for k in keys:
         rows.extend(await fetch_feed(k))
-    if source and source not in FEEDS:
-        return json.dumps({"error": f"source inconnue, choisir parmi {list(FEEDS)}"})
-    rows.sort(key=cle_date, reverse=True)
-    return json.dumps(rows[:limit])
+    # Dedoublonnage par (source, titre) : un meme article repris par plusieurs aggregateurs
+    seen: set[tuple[str, str]] = set()
+    deduped: list[dict[str, Any]] = []
+    for r in rows:
+        k = (r["source"], r["title"].lower())
+        if k not in seen:
+            seen.add(k)
+            deduped.append(r)
+    deduped.sort(key=cle_date, reverse=True)
+    return json.dumps(deduped[:limit])
 
 
 @mcp.tool()
 async def get_headlines(limit: int = 15) -> str:
-    """Gros titres crypto consolidés de toutes les sources, du plus récent au plus ancien. limit = nombre de titres."""
+    """Gros titres crypto consolides de toutes les sources, du plus recent au plus ancien. limit = nombre de titres."""
     rows: list[dict[str, Any]] = []
     for k in FEEDS:
         rows.extend(await fetch_feed(k))
-    rows.sort(key=cle_date, reverse=True)
-    return json.dumps([{"source": r["source"], "title": r["title"], "date": r["date"]} for r in rows[:limit]])
+    seen: set[tuple[str, str]] = set()
+    deduped: list[dict[str, Any]] = []
+    for r in rows:
+        k = (r["source"], r["title"].lower())
+        if k not in seen:
+            seen.add(k)
+            deduped.append(r)
+    deduped.sort(key=cle_date, reverse=True)
+    return json.dumps([{"source": r["source"], "title": r["title"], "date": r["date"]} for r in deduped[:limit]])
+
+
+@mcp.tool()
+async def search_news(keyword: str = "", limit: int = 10) -> str:
+    """Recherche d'actualites crypto par mot-cle via Google News RSS (toutes langues FR/EN).
+    Utile pour la recherche fondamentale sur un token ou un theme. limit = nombre d'articles."""
+    kw = keyword.strip()
+    if not kw:
+        return json.dumps({"error": "keyword requis"})
+    from urllib.parse import quote
+    rows: list[dict[str, Any]] = []
+    for lang, gl, ceid in (("fr", "FR", "FR:fr"), ("en", "US", "US:en")):
+        try:
+            url = f"https://news.google.com/rss/search?q={quote(kw)}&hl={lang}&gl={gl}&ceid={ceid}"
+            async with httpx.AsyncClient(timeout=30, follow_redirects=True) as c:
+                r = await c.get(url, headers={"User-Agent": "Mozilla/5.0"})
+                rows.extend(parse_feed(r.text, f"google-{lang}"))
+        except Exception as e:
+            print(f"Erreur recherche {lang} '{kw}': {e}")
+    seen: set[str] = set()
+    deduped: list[dict[str, Any]] = []
+    for r in rows:
+        k = r["title"].lower()
+        if k not in seen:
+            seen.add(k)
+            deduped.append(r)
+    deduped.sort(key=cle_date, reverse=True)
+    return json.dumps(deduped[:limit], ensure_ascii=False)
 
 
 if __name__ == "__main__":
